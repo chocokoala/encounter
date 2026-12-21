@@ -99,3 +99,6 @@ label.lab{display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--
 .filebtn input{display:none}
 .msg{font-size:13px;color:#4A453E;background:#E3ECE7;border-radius:10px;padding:10px 12px}
 .msg.bad{background:#F6E2DF;color:#7A2E27}
+
+.desc{font-family:'Newsreader',Georgia,serif;font-size:16px;line-height:1.5;color:var(--ink);margin:0;display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.desc.open{display:block;-webkit-line-clamp:unset}

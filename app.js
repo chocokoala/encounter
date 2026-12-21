@@ -19,11 +19,11 @@ function cover(b, w, h, fs) {
 }
 
 const S = { stack: ['home'], tab: 'want', all: false, bookId: null, bookFrom: 'home', sheet: null, ol: [], olState: '', toast: null, importMsg: null };
-const KIND = { home: 'home', search: 'search', book: 'book', profile: 'book' };
+const KIND = { home: 'home', search: 'search', book: 'book', profile: 'book', detail: 'book' };
 const cur = () => S.stack[S.stack.length - 1];
 
 function layers() {
-  ['home', 'search', 'book', 'profile'].forEach((n) => {
+  ['home', 'search', 'book', 'profile', 'detail'].forEach((n) => {
     const i = S.stack.indexOf(n);
     let st = 'off';
     if (i >= 0) st = i === S.stack.length - 1 ? 'on' : (KIND[S.stack[i + 1]] === 'book' ? 'under' : 'behind');
@@ -78,10 +78,10 @@ function onQuery() {
 }
 async function searchOL(q, my) {
   try {
-    const r = await fetch('https://openlibrary.org/search.json?limit=40&fields=key,title,author_name,first_publish_year,cover_i,isbn&q=' + encodeURIComponent(q));
+    const r = await fetch('https://openlibrary.org/search.json?limit=40&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median&q=' + encodeURIComponent(q));
     const j = await r.json();
     if (my !== seq) return;
-    S.ol = (j.docs || []).map((d) => ({ title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || '', work_id: (d.key || '').replace('/works/', ''), cover_url: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg' : '', isbn13: (d.isbn || []).find((i) => i.length === 13) || '' }));
+    S.ol = (j.docs || []).map((d) => ({ title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || '', work_id: (d.key || '').replace('/works/', ''), cover_url: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg' : '', isbn13: (d.isbn || []).find((i) => i.length === 13) || '', pages: d.number_of_pages_median || '' }));
     S.ol = S.ol.filter((o) => o.cover_url).concat(S.ol.filter((o) => !o.cover_url)).slice(0, 30);
     S.olState = 'ok';
   } catch (e) { if (my !== seq) return; S.ol = []; S.olState = 'error'; }
@@ -95,9 +95,54 @@ function renderResults() {
   const have = new Set(Store.books().map((b) => norm(b.title))), haveW = new Set(Store.books().map((b) => b.work_id).filter(Boolean));
   const theirs = S.ol.map((o, i) => ({ o, i })).filter(({ o }) => !have.has(norm(o.title)) && !haveW.has(o.work_id));
   const html = mine.map((b) => '<div class="res"><button class="row" data-a="openBook" data-id="' + esc(b.id) + '" data-from="search">' + cover(b, 48, 70, 20) + '<div class="rt"><b>' + esc(shortTitle(b.title)) + '</b><div class="sub">' + esc(b.author) + '</div><span class="badge">On your list · encountered ' + (idx[b.id] || []).length + '×</span></div></button><button class="act" data-a="again" data-id="' + esc(b.id) + '">+ Encounter</button></div>').join('') +
-    theirs.map(({ o, i }) => '<div class="res"><button class="row" data-a="bookmark" data-i="' + i + '">' + cover(o, 48, 70, 20) + '<div class="rt"><b>' + esc(o.title) + '</b><div class="sub">' + esc(o.author) + (o.year ? ' · ' + o.year : '') + '</div></div></button><button class="act" data-a="bookmark" data-i="' + i + '">Bookmark</button></div>').join('');
+    theirs.map(({ o, i }) => '<div class="res"><button class="row" data-a="detail" data-i="' + i + '">' + cover(o, 48, 70, 20) + '<div class="rt"><b>' + esc(o.title) + '</b><div class="sub">' + esc(o.author) + (o.year ? ' · ' + o.year : '') + '</div></div></button><button class="act" data-a="bookmark" data-i="' + i + '">Bookmark</button></div>').join('');
   const status = S.olState === 'loading' ? '<div class="hint">Searching Open Library…</div>' : S.olState === 'error' ? '<div class="hint">Couldn’t reach Open Library. Showing your list only.</div>' : (!html ? '<div class="hint">No matches.</div>' : '');
   $('#results').innerHTML = html + status;
+}
+
+/* ---------- book details (Open Library, fetched when opened) ---------- */
+const infoCache = {};
+const OL = 'https://openlibrary.org';
+const getJ = async (u) => { const r = await fetch(u); if (!r.ok) throw 0; return r.json(); };
+function cleanDesc(d) {
+  let t = typeof d === 'string' ? d : (d && d.value) || '';
+  t = t.split(/\r?\n-{3,}/)[0].replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_]{1,2}/g, '').trim();
+  return t;
+}
+async function loadInfo(b) {
+  const k = b.work_id || b.isbn13 || (b.title + b.author);
+  if (infoCache[k]) return infoCache[k];
+  const info = { year: b.year || '', pages: b.pages || '', desc: '' };
+  try {
+    let work = b.work_id;
+    if (!work && b.isbn13) {
+      try { const e = await getJ(OL + '/isbn/' + b.isbn13 + '.json'); info.pages = info.pages || e.number_of_pages || ''; info.year = info.year || (String(e.publish_date || '').match(/\d{4}/) || [''])[0]; work = ((e.works || [])[0] || {}).key; work = work && work.replace('/works/', ''); } catch (e) {}
+    }
+    if (!work) {
+      const j = await getJ(OL + '/search.json?limit=1&fields=key,first_publish_year,number_of_pages_median&title=' + encodeURIComponent(b.title) + (b.author ? '&author=' + encodeURIComponent(b.author) : ''));
+      const d = (j.docs || [])[0]; if (d) { work = d.key.replace('/works/', ''); info.year = info.year || d.first_publish_year || ''; info.pages = info.pages || d.number_of_pages_median || ''; }
+    }
+    if (work) { const w = await getJ(OL + '/works/' + work + '.json'); info.desc = cleanDesc(w.description); if (!info.year) info.year = (String(w.first_publish_date || '').match(/\d{4}/) || [''])[0]; }
+  } catch (e) {}
+  infoCache[k] = info; return info;
+}
+function infoHtml(i, loading) {
+  const facts = [i.year ? 'First published ' + esc(i.year) : '', i.pages ? esc(i.pages) + ' pages' : ''].filter(Boolean).join(' · ');
+  return (facts ? '<div class="sub" style="font-size:13px">' + facts + '</div>' : '') +
+    (i.desc ? '<p class="desc" id="desc">' + esc(i.desc) + '</p>' + (i.desc.length > 280 ? '<button class="link" style="align-self:flex-start" data-a="moreDesc">More</button>' : '') : (loading ? '<div class="sub">Loading details…</div>' : '<div class="sub">No description available.</div>'));
+}
+function fillInfo(box, b) {
+  const cached = infoCache[b.work_id || b.isbn13 || (b.title + b.author)];
+  box.innerHTML = infoHtml(cached || { year: b.year || '', pages: b.pages || '' }, !cached);
+  if (!cached) loadInfo(b).then((i) => { if (box.isConnected) box.innerHTML = infoHtml(i, false); });
+}
+function renderDetail() {
+  const o = S.detail, mine = Store.books().find((b) => (o.work_id && b.work_id === o.work_id) || norm(b.title) === norm(o.title));
+  $('#detail').innerHTML = '<button class="link" data-a="back" style="align-self:flex-start">← Search</button>' +
+    '<div class="bhead">' + cover(o, 84, 124, 30) + '<div style="display:flex;flex-direction:column;gap:6px;min-width:0"><h2 class="book-title">' + esc(o.title) + '</h2><div class="sub" style="font-size:13px">' + esc(o.author) + '</div></div></div>' +
+    '<div id="dinfo" style="display:flex;flex-direction:column;gap:8px"></div>' +
+    (mine ? '<button class="primary" data-a="openBook" data-id="' + esc(mine.id) + '" data-from="search">On your list · open</button>' : '<button class="primary" data-a="bookmark" data-i="' + S.detailI + '">Bookmark</button>');
+  fillInfo($('#dinfo'), o);
 }
 
 /* ---------- book page ---------- */
@@ -122,7 +167,9 @@ function renderBook() {
       return '<div class="enc"><div class="top"><span><strong>' + ord(n) + '</strong> · ' + fmt(e.date) + (e.source === 'goodreads' ? ' · from Goodreads' : '') + '</span><button data-a="editEnc" data-id="' + esc(e.id) + '">' + (e.note ? 'Edit' : 'Add a note') + '</button></div>' +
         (e.note ? '<p>' + esc(e.note) + '</p>' : '<p class="none">No note yet.</p>') + '</div>';
     }).join('') + '</div>' +
+    '<div id="binfo" style="display:flex;flex-direction:column;gap:6px"></div>' +
     '<button class="danger" data-a="remove">Remove from list</button>';
+  fillInfo($('#binfo'), b);
 }
 
 /* ---------- sheet (bookmark, encounter, note) ---------- */
@@ -197,6 +244,8 @@ const actions = {
   toggleStatus() { const b = Store.book(S.bookId); Store.setStatus(b.id, b.status === 'read' ? 'want' : 'read'); renderAll(); toast(b.status === 'read' ? 'Moved to Read' : 'Moved to Want to read'); },
   again(d) { openSheet({ mode: 'again', bookId: d.id }); },
   editEnc(d) { openSheet({ mode: 'edit', encId: d.id }); },
+  detail(d) { S.detail = S.ol[+d.i]; S.detailI = +d.i; renderDetail(); push('detail'); resetScroll('detail'); },
+  moreDesc(d, t) { const el = $('#desc'); el.classList.toggle('open'); t.textContent = el.classList.contains('open') ? 'Less' : 'More'; },
   bookmark(d) { openSheet({ mode: 'new', ol: S.ol[+d.i] }); },
   newStatus(d, el) { S.sheet.status = d.s; el.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === el)); },
   closeSheet, saveSheet,
