@@ -1,3 +1,4 @@
+const VERSION = 8;
 /* Encounter: screens and navigation. */
 'use strict';
 const $ = (s) => document.querySelector(s);
@@ -233,7 +234,7 @@ function renderProfile() {
     '<div class="card"><h3>Google Sheet</h3><div class="msg' + (st === 'error' ? ' bad' : '') + '">' + esc(status) + '</div>' +
     (Store.connected() ? '<div style="display:flex;gap:10px"><button class="outline" style="flex:1" data-a="syncNow">Sync now</button>' + (s.sheetUrl ? '<a class="outline" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none" href="' + esc(s.sheetUrl) + '" target="_blank" rel="noopener">Open sheet</a>' : '') + '</div><button class="link" data-a="reload">Reload everything from the sheet</button><button class="link" data-a="disconnect">Disconnect</button>' :
       '<input class="field" id="surl" placeholder="Web app URL (ends in /exec)" autocapitalize="off" autocomplete="off"><input class="field" id="skey" type="password" placeholder="Secret key" autocomplete="off"><button class="primary" data-a="connect">Connect</button><div class="hint">Setup steps are in SETUP.md. The key is saved only on this device. On an iPhone, connect from the Home Screen icon too, since it keeps its own storage.</div>') + '</div>' +
-      '<div class="hint" style="text-align:center">Version 7</div>' +
+      '<div class="hint" style="text-align:center">Version ' + VERSION + '</div>' +
     '<div class="card"><h3>Goodreads</h3><div class="hint">Choose the CSV from Goodreads (My Books › Import and export › Export Library). Books already here are skipped, so it is safe to do twice.</div>' +
     '<label class="filebtn">Import a Goodreads export<input type="file" id="gr" accept=".csv,text/csv"></label>' +
     (S.importMsg ? '<div class="msg' + (S.importMsg.bad ? ' bad' : '') + '">' + esc(S.importMsg.text) + '</div>' : '') + '</div>' +
@@ -290,3 +291,17 @@ Store.load();
 renderAll(); layers();
 if (Store.connected()) Store.sync().then(renderAll);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* Self-update: if the site has a newer version than the one running, drop the caches and reload. */
+(async () => {
+  try {
+    const t = await (await fetch('app.js', { cache: 'no-store' })).text();
+    const n = +(t.match(/const VERSION = (\d+)/) || [])[1];
+    if (n && n > VERSION && !sessionStorage.getItem('upd' + n)) {
+      sessionStorage.setItem('upd' + n, '1');
+      (await caches.keys()).forEach((k) => caches.delete(k));
+      (await navigator.serviceWorker.getRegistrations()).forEach((r) => r.unregister());
+      location.reload();
+    }
+  } catch (e) {}
+})();
