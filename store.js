@@ -143,6 +143,8 @@ const Store = {
     }
   },
   connect(url, key) { this.data.settings.url = url.trim(); this.data.settings.key = key.trim(); this.persist(); return this.sync(); },
+  /* Throw away this device's copy and pull everything again from the sheet. Keeps the URL and key. */
+  reload() { Object.assign(this.data, { books: {}, encounters: {}, pending: { books: {}, encounters: {} } }); this.data.settings.lastSync = ''; this.persist(); return this.sync(); },
   disconnect() { Object.assign(this.data.settings, { url: '', key: '', sheetUrl: '' }); this.persist(); this.setSync('off'); },
   pendingCount() { return Object.keys(this.data.pending.books).length + Object.keys(this.data.pending.encounters).length; }
 };

@@ -231,9 +231,9 @@ function renderProfile() {
     st === 'synced' ? 'Saved to your sheet' + (when ? ' · ' + when : '') + (n ? ' · ' + n + ' waiting' : '') : 'Connected. Waiting to sync.';
   $('#profile').innerHTML = '<button class="link" data-a="back" style="align-self:flex-start">← Back</button><h1>Profile</h1>' +
     '<div class="card"><h3>Google Sheet</h3><div class="msg' + (st === 'error' ? ' bad' : '') + '">' + esc(status) + '</div>' +
-    (Store.connected() ? '<div style="display:flex;gap:10px"><button class="outline" style="flex:1" data-a="syncNow">Sync now</button>' + (s.sheetUrl ? '<a class="outline" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none" href="' + esc(s.sheetUrl) + '" target="_blank" rel="noopener">Open sheet</a>' : '') + '</div><button class="link" data-a="disconnect">Disconnect</button>' :
+    (Store.connected() ? '<div style="display:flex;gap:10px"><button class="outline" style="flex:1" data-a="syncNow">Sync now</button>' + (s.sheetUrl ? '<a class="outline" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none" href="' + esc(s.sheetUrl) + '" target="_blank" rel="noopener">Open sheet</a>' : '') + '</div><button class="link" data-a="reload">Reload everything from the sheet</button><button class="link" data-a="disconnect">Disconnect</button>' :
       '<input class="field" id="surl" placeholder="Web app URL (ends in /exec)" autocapitalize="off" autocomplete="off"><input class="field" id="skey" type="password" placeholder="Secret key" autocomplete="off"><button class="primary" data-a="connect">Connect</button><div class="hint">Setup steps are in SETUP.md. The key is saved only on this device. On an iPhone, connect from the Home Screen icon too, since it keeps its own storage.</div>') + '</div>' +
-      '<div class="hint" style="text-align:center">Version 6</div>' +
+      '<div class="hint" style="text-align:center">Version 7</div>' +
     '<div class="card"><h3>Goodreads</h3><div class="hint">Choose the CSV from Goodreads (My Books › Import and export › Export Library). Books already here are skipped, so it is safe to do twice.</div>' +
     '<label class="filebtn">Import a Goodreads export<input type="file" id="gr" accept=".csv,text/csv"></label>' +
     (S.importMsg ? '<div class="msg' + (S.importMsg.bad ? ' bad' : '') + '">' + esc(S.importMsg.text) + '</div>' : '') + '</div>' +
@@ -268,6 +268,7 @@ const actions = {
   remove() { const b = Store.book(S.bookId); Store.removeBook(b.id); back(); renderAll(); toast('Removed ' + shortTitle(b.title), () => { Store.restoreBook(b.id); renderAll(); }); },
   undo() { const fn = S.toast; S.toast = null; $('#toast').classList.remove('on'); if (fn) fn(); },
   connect() { const u = $('#surl').value.trim(), k = $('#skey').value.trim(); if (!u || !k) return; Store.connect(u, k).then(renderAll); renderProfile(); },
+  reload() { if (Store.pendingCount() && !confirm('Some changes have not reached the sheet yet and would be lost. Reload anyway?')) return; if (!Store.pendingCount() && !confirm('Replace this device\'s books with the sheet\'s copy?')) return; Store.reload().then(() => { S.stack = ['home']; layers(); renderAll(); toast('Reloaded from the sheet'); }); },
   syncNow() { Store.sync().then(renderAll); }, disconnect() { Store.disconnect(); renderProfile(); }
 };
 document.addEventListener('click', (e) => { const t = e.target.closest('[data-a]'); if (t && actions[t.dataset.a]) { e.preventDefault(); actions[t.dataset.a](t.dataset, t); } });
