@@ -78,10 +78,11 @@ function onQuery() {
 }
 async function searchOL(q, my) {
   try {
-    const r = await fetch('https://openlibrary.org/search.json?limit=10&fields=key,title,author_name,first_publish_year,cover_i,isbn&q=' + encodeURIComponent(q));
+    const r = await fetch('https://openlibrary.org/search.json?limit=40&fields=key,title,author_name,first_publish_year,cover_i,isbn&q=' + encodeURIComponent(q));
     const j = await r.json();
     if (my !== seq) return;
     S.ol = (j.docs || []).map((d) => ({ title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || '', work_id: (d.key || '').replace('/works/', ''), cover_url: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg' : '', isbn13: (d.isbn || []).find((i) => i.length === 13) || '' }));
+    S.ol = S.ol.filter((o) => o.cover_url).concat(S.ol.filter((o) => !o.cover_url)).slice(0, 30);
     S.olState = 'ok';
   } catch (e) { if (my !== seq) return; S.ol = []; S.olState = 'error'; }
   renderResults();
