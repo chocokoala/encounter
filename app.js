@@ -1,4 +1,4 @@
-const VERSION = 8;
+const VERSION = 9;
 /* Encounter: screens and navigation. */
 'use strict';
 const $ = (s) => document.querySelector(s);
@@ -305,3 +305,12 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.ser
     }
   } catch (e) {}
 })();
+
+/* Self-repair: if any encounter has a date that is not YYYY-MM-DD (damaged copy), re-pull everything from the sheet once. */
+setTimeout(() => {
+  const bad = Object.values(Store.data.encounters).some((e) => !/^\d{4}-\d{2}-\d{2}$/.test(e.date || ''));
+  if (bad && Store.connected() && !Store.pendingCount() && !sessionStorage.getItem('repaired')) {
+    sessionStorage.setItem('repaired', '1');
+    Store.reload().then((ok) => { renderAll(); if (ok) toast('Repaired from the sheet'); });
+  }
+}, 800);

@@ -144,7 +144,14 @@ const Store = {
   },
   connect(url, key) { this.data.settings.url = url.trim(); this.data.settings.key = key.trim(); this.persist(); return this.sync(); },
   /* Throw away this device's copy and pull everything again from the sheet. Keeps the URL and key. */
-  reload() { Object.assign(this.data, { books: {}, encounters: {}, pending: { books: {}, encounters: {} } }); this.data.settings.lastSync = ''; this.persist(); return this.sync(); },
+  reload() {
+    const keep = JSON.stringify({ books: this.data.books, encounters: this.data.encounters, pending: this.data.pending });
+    Object.assign(this.data, { books: {}, encounters: {}, pending: { books: {}, encounters: {} } });
+    return this.sync().then((ok) => {
+      if (this.syncState === 'error' || ok === false) { Object.assign(this.data, JSON.parse(keep)); this.persist(); return false; } // sheet unreachable: keep what we had
+      return true;
+    });
+  },
   disconnect() { Object.assign(this.data.settings, { url: '', key: '', sheetUrl: '' }); this.persist(); this.setSync('off'); },
   pendingCount() { return Object.keys(this.data.pending.books).length + Object.keys(this.data.pending.encounters).length; }
 };
