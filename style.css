@@ -102,3 +102,7 @@ label.lab{display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--
 
 .desc{font-family:'Newsreader',Georgia,serif;font-size:16px;line-height:1.5;color:var(--ink);margin:0;display:-webkit-box;-webkit-line-clamp:7;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
 .desc.open{display:block;-webkit-line-clamp:unset}
+
+/* iOS zooms the page when a field under 16px is focused */
+input,textarea,select{font-size:16px}
+html,body{overflow-x:hidden;overscroll-behavior-x:none}
