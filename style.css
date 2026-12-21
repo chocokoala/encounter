@@ -1,8 +1,8 @@
 :root{--bg:#F7F4EE;--ink:#1E1C19;--mute:#6B655C;--line:#E4DED3;--line2:#EFEAE1;--green:#2E5E4E;--card:#FFFFFF;--red:#A2463E}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:#EAE6DE}
+html,body{margin:0;height:100%;background:#EAE6DE;overflow:hidden}
 body{font:14px/1.45 Inter,system-ui,sans-serif;color:var(--ink);-webkit-text-size-adjust:100%}
-#app{position:relative;width:100%;max-width:480px;height:100vh;height:100dvh;margin:0 auto;overflow:hidden;overflow:clip;background:var(--bg)}
+#app{position:fixed;top:0;bottom:0;left:0;right:0;width:100%;max-width:480px;margin:0 auto;overflow:hidden;contain:paint;background:var(--bg);touch-action:manipulation}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .1s}
 button:active{opacity:.55}
 input,textarea{font:inherit;color:inherit}
@@ -105,4 +105,4 @@ label.lab{display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--
 
 /* iOS zooms the page when a field under 16px is focused */
 input,textarea,select{font-size:16px}
-html,body{overflow-x:hidden;overscroll-behavior-x:none}
+

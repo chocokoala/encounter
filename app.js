@@ -78,11 +78,13 @@ function onQuery() {
 }
 async function searchOL(q, my) {
   try {
-    const r = await fetch('https://openlibrary.org/search.json?limit=40&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median&q=' + encodeURIComponent(q));
+    const r = await fetch('https://openlibrary.org/search.json?limit=40&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,readinglog_count,edition_count&q=' + encodeURIComponent(q));
     const j = await r.json();
     if (my !== seq) return;
-    S.ol = (j.docs || []).map((d) => ({ title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || '', work_id: (d.key || '').replace('/works/', ''), cover_url: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg' : '', isbn13: (d.isbn || []).find((i) => i.length === 13) || '', pages: d.number_of_pages_median || '' }));
-    S.ol = S.ol.filter((o) => o.cover_url).concat(S.ol.filter((o) => !o.cover_url)).slice(0, 30);
+    S.ol = (j.docs || []).map((d) => ({ title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || '', work_id: (d.key || '').replace('/works/', ''), cover_url: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg' : '', isbn13: (d.isbn || []).find((i) => i.length === 13) || '', pages: d.number_of_pages_median || '', pop: (d.readinglog_count || 0) }));
+    // Open Library ranks by word match; blend in how many readers logged each book (a popularity stand-in) and exact title matches.
+    const qn = norm(q);
+    S.ol = S.ol.map((o, i) => ({ o, sc: Math.log(1 + o.pop) - i * 0.12 + (norm(o.title) === qn ? 3 : 0) + (o.cover_url ? 0.5 : 0) })).sort((a, b) => b.sc - a.sc).map((x) => x.o).slice(0, 30);
     S.olState = 'ok';
   } catch (e) { if (my !== seq) return; S.ol = []; S.olState = 'error'; }
   renderResults();
@@ -219,6 +221,7 @@ function renderProfile() {
     '<div class="card"><h3>Google Sheet</h3><div class="msg' + (st === 'error' ? ' bad' : '') + '">' + esc(status) + '</div>' +
     (Store.connected() ? '<div style="display:flex;gap:10px"><button class="outline" style="flex:1" data-a="syncNow">Sync now</button>' + (s.sheetUrl ? '<a class="outline" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none" href="' + esc(s.sheetUrl) + '" target="_blank" rel="noopener">Open sheet</a>' : '') + '</div><button class="link" data-a="disconnect">Disconnect</button>' :
       '<input class="field" id="surl" placeholder="Web app URL (ends in /exec)" autocapitalize="off" autocomplete="off"><input class="field" id="skey" type="password" placeholder="Secret key" autocomplete="off"><button class="primary" data-a="connect">Connect</button><div class="hint">Setup steps are in SETUP.md. The key is saved only on this device. On an iPhone, connect from the Home Screen icon too, since it keeps its own storage.</div>') + '</div>' +
+      '<div class="hint" style="text-align:center">Version 5</div>' +
     '<div class="card"><h3>Goodreads</h3><div class="hint">Choose the CSV from Goodreads (My Books › Import and export › Export Library). Books already here are skipped, so it is safe to do twice.</div>' +
     '<label class="filebtn">Import a Goodreads export<input type="file" id="gr" accept=".csv,text/csv"></label>' +
     (S.importMsg ? '<div class="msg' + (S.importMsg.bad ? ' bad' : '') + '">' + esc(S.importMsg.text) + '</div>' : '') + '</div>' +
