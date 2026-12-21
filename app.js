@@ -77,14 +77,24 @@ function onQuery() {
   timer = setTimeout(() => searchOL(q, seq), 350);
 }
 async function searchOL(q, my) {
+  const F = '&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,readinglog_count';
+  const map = (d, i) => ({ title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || '', work_id: (d.key || '').replace('/works/', ''), cover_url: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg' : '', isbn13: (d.isbn || []).find((x) => x.length === 13) || '', pages: d.number_of_pages_median || '', pop: d.readinglog_count || 0, rank: i });
+  const get = (u) => fetch(u).then((r) => r.json()).then((j) => (j.docs || []).map(map)).catch(() => null);
   try {
-    const r = await fetch('https://openlibrary.org/search.json?limit=40&fields=key,title,author_name,first_publish_year,cover_i,isbn,number_of_pages_median,readinglog_count,edition_count&q=' + encodeURIComponent(q));
-    const j = await r.json();
+    const digits = q.replace(/[\s-]/g, '');
+    const isbn = /^\d{10}(\d{3})?$/.test(digits);
+    // General search plus a title-only search: Open Library often puts the exact title first in the second one.
+    const [a, t] = await Promise.all([
+      get('https://openlibrary.org/search.json?limit=40' + F + '&q=' + encodeURIComponent(isbn ? 'isbn:' + digits : q)),
+      isbn ? Promise.resolve([]) : get('https://openlibrary.org/search.json?limit=20' + F + '&title=' + encodeURIComponent(q)),
+    ]);
     if (my !== seq) return;
-    S.ol = (j.docs || []).map((d) => ({ title: d.title, author: (d.author_name || [])[0] || '', year: d.first_publish_year || '', work_id: (d.key || '').replace('/works/', ''), cover_url: d.cover_i ? 'https://covers.openlibrary.org/b/id/' + d.cover_i + '-M.jpg' : '', isbn13: (d.isbn || []).find((i) => i.length === 13) || '', pages: d.number_of_pages_median || '', pop: (d.readinglog_count || 0) }));
-    // Open Library ranks by word match; blend in how many readers logged each book (a popularity stand-in) and exact title matches.
+    if (a === null && t === null) throw 0;
+    const seen = {}, all = [];
+    [...(t || []), ...(a || [])].forEach((o) => { const k = o.work_id || o.title; if (seen[k]) { seen[k].rank = Math.min(seen[k].rank, o.rank); } else { seen[k] = o; all.push(o); } });
+    // Blend word-match order with how many readers logged the book (popularity stand-in); exact title and cover get a boost.
     const qn = norm(q);
-    S.ol = S.ol.map((o, i) => ({ o, sc: Math.log(1 + o.pop) - i * 0.12 + (norm(o.title) === qn ? 3 : 0) + (o.cover_url ? 0.5 : 0) })).sort((a, b) => b.sc - a.sc).map((x) => x.o).slice(0, 30);
+    S.ol = all.map((o) => ({ o, sc: Math.log(1 + o.pop) - o.rank * 0.12 + (norm(o.title) === qn ? 3 : 0) + (o.cover_url ? 0.5 : 0) })).sort((x, y) => y.sc - x.sc).map((x) => x.o).slice(0, 30);
     S.olState = 'ok';
   } catch (e) { if (my !== seq) return; S.ol = []; S.olState = 'error'; }
   renderResults();
@@ -99,7 +109,7 @@ function renderResults() {
   const html = mine.map((b) => '<div class="res"><button class="row" data-a="openBook" data-id="' + esc(b.id) + '" data-from="search">' + cover(b, 48, 70, 20) + '<div class="rt"><b>' + esc(shortTitle(b.title)) + '</b><div class="sub">' + esc(b.author) + '</div><span class="badge">On your list · encountered ' + (idx[b.id] || []).length + '×</span></div></button><button class="act" data-a="again" data-id="' + esc(b.id) + '">+ Encounter</button></div>').join('') +
     theirs.map(({ o, i }) => '<div class="res"><button class="row" data-a="detail" data-i="' + i + '">' + cover(o, 48, 70, 20) + '<div class="rt"><b>' + esc(o.title) + '</b><div class="sub">' + esc(o.author) + (o.year ? ' · ' + o.year : '') + '</div></div></button><button class="act" data-a="bookmark" data-i="' + i + '">Bookmark</button></div>').join('');
   const status = S.olState === 'loading' ? '<div class="hint">Searching Open Library…</div>' : S.olState === 'error' ? '<div class="hint">Couldn’t reach Open Library. Showing your list only.</div>' : (!html ? '<div class="hint">No matches.</div>' : '');
-  $('#results').innerHTML = html + status;
+  $('#results').innerHTML = html + status + (S.olState === 'loading' ? '' : '<button class="link" style="align-self:flex-start;margin-top:8px" data-a="manual">Can’t find it? Add it yourself</button>');
 }
 
 /* ---------- book details (Open Library, fetched when opened) ---------- */
@@ -178,7 +188,7 @@ function renderBook() {
 function openSheet(cfg) {
   S.sheet = cfg;
   let book, title, author, kicker, cta, note = '', date = today(), extra = '';
-  if (cfg.mode === 'new') { title = cfg.ol.title; author = cfg.ol.author; kicker = 'Bookmark'; cta = 'Save bookmark'; extra = '<div class="seg" id="newstatus"><button data-a="newStatus" data-s="want" class="on">Want to read</button><button data-a="newStatus" data-s="read">Read</button></div>'; cfg.status = 'want'; }
+  if (cfg.mode === 'new') { title = cfg.ol.title; author = cfg.ol.author; kicker = cfg.ol.manual ? 'Add a book' : 'Bookmark'; cta = 'Save bookmark'; extra = '<div class="seg" id="newstatus"><button data-a="newStatus" data-s="want" class="on">Want to read</button><button data-a="newStatus" data-s="read">Read</button></div>'; cfg.status = 'want'; }
   else if (cfg.mode === 'again') {
     book = Store.book(cfg.bookId); const encs = Store.index()[book.id] || [], lastN = encs.filter((e) => e.note).pop();
     title = shortTitle(book.title); author = book.author; kicker = 'Encountered again · ' + ord(encs.length + 1) + ' time'; cta = 'Save encounter';
@@ -188,7 +198,7 @@ function openSheet(cfg) {
     title = shortTitle(book.title); author = book.author; kicker = e.note ? 'Edit note' : 'Add a note'; cta = 'Save note'; note = e.note; date = e.date;
   }
   $('#sheet').innerHTML = '<div style="align-self:center;width:40px;height:4px;border-radius:99px;background:#D9D2C5"></div>' +
-    '<div><div class="kick">' + esc(kicker) + '</div><div class="stitle">' + esc(title) + '</div><div class="sub" style="font-size:13px">' + esc(author) + '</div></div>' + extra +
+    '<div><div class="kick">' + esc(kicker) + '</div>' + (cfg.ol && cfg.ol.manual ? '<input class="field" id="mtitle" placeholder="Title" value="' + esc(title) + '" style="margin:6px 0"><input class="field" id="mauthor" placeholder="Author" value="' + esc(author) + '">' : '<div class="stitle">' + esc(title) + '</div><div class="sub" style="font-size:13px">' + esc(author) + '</div>') + '</div>' + extra +
     '<label class="drow">Date <input type="date" id="sdate" value="' + esc(date) + '"></label>' +
     '<label class="lab">Where did you encounter this book, or who introduced it to you? Why are you interested?<textarea id="snote" rows="4"></textarea></label>' +
     '<button class="primary" data-a="saveSheet">' + esc(cta) + '</button>';
@@ -199,9 +209,11 @@ function openSheet(cfg) {
 function closeSheet() { $('#app').scrollTop = 0; $('#sheet').classList.remove('on'); document.querySelector('.scrim').classList.remove('on'); try { document.activeElement.blur(); } catch (e) {} }
 function saveSheet() {
   const c = S.sheet, date = $('#sdate').value || today(), note = $('#snote').value.trim();
-  closeSheet();
+  if (c.mode !== 'new') closeSheet();
   if (c.mode === 'new') {
-    const o = c.ol, b = Store.addBook({ title: o.title, author: o.author, isbn13: o.isbn13, work_id: o.work_id, cover_url: o.cover_url, status: c.status }, date, note);
+    const o = c.ol; if (o.manual) { o.title = ($('#mtitle').value || '').trim(); o.author = ($('#mauthor').value || '').trim(); if (!o.title) { toast('Add a title first'); return; } }
+    closeSheet();
+    const b = Store.addBook({ title: o.title, author: o.author, isbn13: o.isbn13, work_id: o.work_id, cover_url: o.cover_url, status: c.status }, date, note);
     S.stack = ['home']; layers(); S.bookId = b.id; S.bookFrom = 'home'; renderAll(); push('book'); resetScroll('book'); toast('Bookmarked');
   } else if (c.mode === 'again') {
     Store.addEncounter(c.bookId, date, note);
@@ -221,7 +233,7 @@ function renderProfile() {
     '<div class="card"><h3>Google Sheet</h3><div class="msg' + (st === 'error' ? ' bad' : '') + '">' + esc(status) + '</div>' +
     (Store.connected() ? '<div style="display:flex;gap:10px"><button class="outline" style="flex:1" data-a="syncNow">Sync now</button>' + (s.sheetUrl ? '<a class="outline" style="flex:1;display:flex;align-items:center;justify-content:center;text-decoration:none" href="' + esc(s.sheetUrl) + '" target="_blank" rel="noopener">Open sheet</a>' : '') + '</div><button class="link" data-a="disconnect">Disconnect</button>' :
       '<input class="field" id="surl" placeholder="Web app URL (ends in /exec)" autocapitalize="off" autocomplete="off"><input class="field" id="skey" type="password" placeholder="Secret key" autocomplete="off"><button class="primary" data-a="connect">Connect</button><div class="hint">Setup steps are in SETUP.md. The key is saved only on this device. On an iPhone, connect from the Home Screen icon too, since it keeps its own storage.</div>') + '</div>' +
-      '<div class="hint" style="text-align:center">Version 5</div>' +
+      '<div class="hint" style="text-align:center">Version 6</div>' +
     '<div class="card"><h3>Goodreads</h3><div class="hint">Choose the CSV from Goodreads (My Books › Import and export › Export Library). Books already here are skipped, so it is safe to do twice.</div>' +
     '<label class="filebtn">Import a Goodreads export<input type="file" id="gr" accept=".csv,text/csv"></label>' +
     (S.importMsg ? '<div class="msg' + (S.importMsg.bad ? ' bad' : '') + '">' + esc(S.importMsg.text) + '</div>' : '') + '</div>' +
@@ -249,6 +261,7 @@ const actions = {
   editEnc(d) { openSheet({ mode: 'edit', encId: d.id }); },
   detail(d) { S.detail = S.ol[+d.i]; S.detailI = +d.i; renderDetail(); push('detail'); resetScroll('detail'); },
   moreDesc(d, t) { const el = $('#desc'); el.classList.toggle('open'); t.textContent = el.classList.contains('open') ? 'Less' : 'More'; },
+  manual() { openSheet({ mode: 'new', ol: { title: $('#q').value.trim(), author: '', year: '', work_id: '', cover_url: '', isbn13: '', manual: true } }); },
   bookmark(d) { openSheet({ mode: 'new', ol: S.ol[+d.i] }); },
   newStatus(d, el) { S.sheet.status = d.s; el.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === el)); },
   closeSheet, saveSheet,

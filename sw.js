@@ -1,5 +1,5 @@
 /* Network first, so updates arrive; cached copy when offline. */
-const CACHE = 'encounter-v5';
+const CACHE = 'encounter-v6';
 const FILES = ['./', 'index.html', 'style.css', 'store.js', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
