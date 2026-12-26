@@ -1,4 +1,4 @@
-const VERSION = 9;
+const VERSION = 10;
 /* Encounter: screens and navigation. */
 'use strict';
 const $ = (s) => document.querySelector(s);
@@ -170,8 +170,9 @@ function renderBook() {
   const dots = encs.map((e) => { const p = 100 - daysAgo(e.date) / total * 100; return '<i style="left:calc(' + p.toFixed(1) + '% - ' + (p * 0.12).toFixed(1) + 'px)"></i>'; }).join('');
   $('#book').innerHTML = '<button class="link" data-a="back" style="align-self:flex-start">' + (S.bookFrom === 'search' ? '← Search' : '← All books') + '</button>' +
     '<div class="bhead">' + cover(b, 84, 124, 30) + '<div style="display:flex;flex-direction:column;gap:6px;min-width:0"><h2 class="book-title">' + esc(shortTitle(b.title)) + '</h2><div class="sub" style="font-size:13px">' + esc(b.author) + '</div>' +
-    '<button class="chip" data-a="toggleStatus">' + (b.status === 'read' ? 'Read' : 'Want to read') + ' · change</button>' +
-    (b.status === 'read' ? '<label class="fin">Finished <input type="date" id="fin" value="' + esc(b.finished_on) + '"></label>' : '') + '</div></div>' +
+    (b.status === 'read'
+      ? '<span class="chip" style="display:flex;align-items:center;cursor:default">✓ Read</span><label class="fin">Finished <input type="date" id="fin" value="' + esc(b.finished_on) + '"></label>'
+      : '<span class="chip" style="display:flex;align-items:center;cursor:default">Want to read</span><button class="chip" style="align-self:flex-start;height:38px;padding:0 16px;border-color:#2E5E4E;color:#2E5E4E;font-size:13px" data-a="markRead">✓ Mark as read</button>') + '</div></div>' +
     '<div class="card"><div style="display:flex;align-items:baseline;gap:8px"><span class="big">' + encs.length + '×</span><span style="font-size:13px;color:#4A453E">' + span + '</span></div>' +
     (encs.length > 1 ? '<div class="strip"><div class="ln"></div>' + dots + '<small style="left:0">' + fmtMY(first) + '</small><small style="right:0">Today</small></div>' : '') + '</div>' +
     '<button class="primary" data-a="again" data-id="' + esc(b.id) + '">+ I came across it again</button>' +
@@ -180,6 +181,7 @@ function renderBook() {
       return '<div class="enc"><div class="top"><span><strong>' + ord(n) + '</strong> · ' + fmt(e.date) + (e.source === 'goodreads' ? ' · from Goodreads' : '') + '</span><button data-a="editEnc" data-id="' + esc(e.id) + '">' + (e.note ? 'Edit' : 'Add a note') + '</button></div>' +
         (e.note ? '<p>' + esc(e.note) + '</p>' : '<p class="none">No note yet.</p>') + '</div>';
     }).join('') + '</div>' +
+    (b.status === 'read' ? '<button class="link" style="align-self:center" data-a="markUnread">Mark as unread</button>' : '') +
     '<div id="binfo" style="display:flex;flex-direction:column;gap:6px"></div>' +
     '<button class="danger" data-a="remove">Remove from list</button>';
   fillInfo($('#binfo'), b);
@@ -189,7 +191,7 @@ function renderBook() {
 function openSheet(cfg) {
   S.sheet = cfg;
   let book, title, author, kicker, cta, note = '', date = today(), extra = '';
-  if (cfg.mode === 'new') { title = cfg.ol.title; author = cfg.ol.author; kicker = cfg.ol.manual ? 'Add a book' : 'Bookmark'; cta = 'Save bookmark'; extra = '<div class="seg" id="newstatus"><button data-a="newStatus" data-s="want" class="on">Want to read</button><button data-a="newStatus" data-s="read">Read</button></div>'; cfg.status = 'want'; }
+  if (cfg.mode === 'new') { title = cfg.ol.title; author = cfg.ol.author; kicker = cfg.ol.manual ? 'Add a book' : 'Bookmark'; cta = 'Save'; extra = '<div class="seg" id="newstatus"><button data-a="newStatus" data-s="want" class="on">Want to read</button><button data-a="newStatus" data-s="read">Read</button></div><label class="drow" id="finrow" style="display:none">Finished on <input type="date" id="sfin" value="' + today() + '"></label>'; cfg.status = 'want'; }
   else if (cfg.mode === 'again') {
     book = Store.book(cfg.bookId); const encs = Store.index()[book.id] || [], lastN = encs.filter((e) => e.note).pop();
     title = shortTitle(book.title); author = book.author; kicker = 'Encountered again · ' + ord(encs.length + 1) + ' time'; cta = 'Save encounter';
@@ -200,7 +202,7 @@ function openSheet(cfg) {
   }
   $('#sheet').innerHTML = '<div style="align-self:center;width:40px;height:4px;border-radius:99px;background:#D9D2C5"></div>' +
     '<div><div class="kick">' + esc(kicker) + '</div>' + (cfg.ol && cfg.ol.manual ? '<input class="field" id="mtitle" placeholder="Title" value="' + esc(title) + '" style="margin:6px 0"><input class="field" id="mauthor" placeholder="Author" value="' + esc(author) + '">' : '<div class="stitle">' + esc(title) + '</div><div class="sub" style="font-size:13px">' + esc(author) + '</div>') + '</div>' + extra +
-    '<label class="drow">Date <input type="date" id="sdate" value="' + esc(date) + '"></label>' +
+    '<label class="drow">Encountered on <input type="date" id="sdate" value="' + esc(date) + '"></label>' +
     '<label class="lab">Where did you encounter this book, or who introduced it to you? Why are you interested?<textarea id="snote" rows="4"></textarea></label>' +
     '<button class="primary" data-a="saveSheet">' + esc(cta) + '</button>';
   $('#snote').value = note;
@@ -214,7 +216,7 @@ function saveSheet() {
   if (c.mode === 'new') {
     const o = c.ol; if (o.manual) { o.title = ($('#mtitle').value || '').trim(); o.author = ($('#mauthor').value || '').trim(); if (!o.title) { toast('Add a title first'); return; } }
     closeSheet();
-    const b = Store.addBook({ title: o.title, author: o.author, isbn13: o.isbn13, work_id: o.work_id, cover_url: o.cover_url, status: c.status }, date, note);
+    const b = Store.addBook({ title: o.title, author: o.author, isbn13: o.isbn13, work_id: o.work_id, cover_url: o.cover_url, status: c.status, finished_on: c.status === 'read' ? ($('#sfin').value || today()) : '' }, date, note);
     S.stack = ['home']; layers(); S.bookId = b.id; S.bookFrom = 'home'; renderAll(); push('book'); resetScroll('book'); toast('Bookmarked');
   } else if (c.mode === 'again') {
     Store.addEncounter(c.bookId, date, note);
@@ -257,6 +259,8 @@ const actions = {
   back, profile() { renderProfile(); push('profile'); }, search() { $('#q').value = ''; S.ol = []; S.olState = ''; renderResults(); push('search'); setTimeout(() => { try { $('#q').focus(); } catch (e) {} }, 340); },
   tab(d) { S.tab = d.t; S.all = false; renderHome(); }, showAll() { S.all = true; renderHome(); },
   openBook(d) { openBook(d.id, d.from || 'home'); },
+  markRead() { const id = S.bookId; Store.setStatus(id, 'read'); renderAll(); toast('Marked as read', () => { Store.setStatus(id, 'want'); renderAll(); }); },
+  markUnread() { if (!confirm('Move this book back to Want to read? Its finished date will be cleared.')) return; Store.setStatus(S.bookId, 'want'); renderAll(); toast('Moved to Want to read'); },
   toggleStatus() { const b = Store.book(S.bookId); Store.setStatus(b.id, b.status === 'read' ? 'want' : 'read'); renderAll(); toast(b.status === 'read' ? 'Moved to Read' : 'Moved to Want to read'); },
   again(d) { openSheet({ mode: 'again', bookId: d.id }); },
   editEnc(d) { openSheet({ mode: 'edit', encId: d.id }); },
@@ -264,7 +268,7 @@ const actions = {
   moreDesc(d, t) { const el = $('#desc'); el.classList.toggle('open'); t.textContent = el.classList.contains('open') ? 'Less' : 'More'; },
   manual() { openSheet({ mode: 'new', ol: { title: $('#q').value.trim(), author: '', year: '', work_id: '', cover_url: '', isbn13: '', manual: true } }); },
   bookmark(d) { openSheet({ mode: 'new', ol: S.ol[+d.i] }); },
-  newStatus(d, el) { S.sheet.status = d.s; el.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === el)); },
+  newStatus(d, el) { S.sheet.status = d.s; $('#finrow').style.display = d.s === 'read' ? '' : 'none'; el.parentNode.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === el)); },
   closeSheet, saveSheet,
   remove() { const b = Store.book(S.bookId); Store.removeBook(b.id); back(); renderAll(); toast('Removed ' + shortTitle(b.title), () => { Store.restoreBook(b.id); renderAll(); }); },
   undo() { const fn = S.toast; S.toast = null; $('#toast').classList.remove('on'); if (fn) fn(); },
